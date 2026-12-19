@@ -1,12 +1,9 @@
-*.bak
-*.dat
-*.dir
-.idea
-deploy
-windows
-deploy
-rcc*
-*.syso
-*.ini
+# Build output
+target/
 
+# Portable settings hold a password
+lofloccus-settings.ini
+
+# Editors and systems
+.idea/
 .DS_Store
