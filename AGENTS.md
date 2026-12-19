@@ -1,0 +1,118 @@
+# AGENTS.md
+
+Read this instead of exploring. Open source files only for the part you're changing. Update this file when a decision or a fact below changes.
+
+## What this is
+
+LoFloccus 1.3.0: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
+
+It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app is `a71e5b5` (`git show a71e5b5:LoFloccus/lofloccus.cpp`). The rewrite was uncommitted when this was written.
+
+## Rules from the maintainer
+
+- Ask questions before starting when something is unclear.
+- Ask before installing anything (or say what to run). Approved so far: the Rust toolchain and crates.io downloads.
+- Ask before launching the app or automating the GUI on their desktop. Say how many launches; never loop. Don't kill their running copy.
+- No web technologies (no Tauri, Electron, webview).
+- Keep the 1.2.5 window: same buttons, text and behaviour.
+- The README follows the old README's layout and never says the app is a rewrite.
+- Release zips: `LoFloccus-1-3-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`).
+
+## Layout
+
+```
+AGENTS.md  README.md  LICENSE  .gitignore (the only one)
+LoFloccus/                  the Cargo project; run cargo from here
+  Cargo.toml                version lives here (also packaging/macos/Info.plist, by hand)
+  .cargo/config.toml        static C runtime on Windows (x64 and ARM64)
+  build.rs                  Windows icon and version resource
+  src/main.rs, lib.rs       binary = app + tray; everything testable is in the lib
+  src/app.rs                startup, window life (hide/restore/quit), message boxes, folder dialog
+  src/tray.rs               tray menu ("Open LoFloccus", "Quit") and notification
+  src/controller.rs         actions behind the checkboxes, server start/restart
+  src/ui.rs                 window 462x474, absolute layout; ViewModel in, Actions out; Logo
+  src/settings.rs           Qt-compatible INI, portable mode, atomic writes
+  src/netinfo.rs            LAN addresses and the "Server:" label
+  src/platform/             paths, autostart (windows.rs, macos.rs, linux.rs)
+  src/server/{mod,auth,guard}.rs   hyper + dav-server; Basic auth; access policy
+  tests/server.rs           end to end over loopback
+  tests/window.rs           egui_kittest, off screen
+  assets/                   icon.svg is the source; the rest is generated
+  tools/icons/              icon generator (separate workspace, uses resvg)
+  packaging/windows/package.ps1   builds and zips; -Arch x64|arm64|all
+  packaging/macos/make-app.sh     .app + zip
+  packaging/linux/install.sh      per-user install (no release zip)
+  plans/IMPLEMENTATION_PLAN.md    original design notes; partly stale, rarely needed
+```
+
+Stack: eframe/egui 0.38 (default features), tray-icon 0.28, dav-server 0.12, hyper 1 + tokio, rfd 0.18. Windows: windows-sys, winreg. macOS: objc2-app-kit, notify-rust. Linux: notify-rust, tray-icon `ksni`.
+
+## Commands
+
+In PowerShell, if `cargo` is missing: `$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"`.
+
+```
+cd LoFloccus
+cargo test                                   # 58 tests, no windows, loopback only
+cargo clippy --all-targets -- -D warnings    # keep clean
+cargo fmt
+cargo build --release
+cargo run --release --manifest-path tools/icons/Cargo.toml      # regenerate icons
+powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1
+```
+
+`LOFLOCCUS_SNAPSHOT=<file.png> cargo test --test window snapshot` saves a picture of the window.
+A release build fails with "Access is denied" while the app is running: ask the maintainer to quit it.
+
+## Behaviour and decisions
+
+**Settings** (`settings.ini`, same as 1.2.5): `%LOCALAPPDATA%\LoFloccus\`, `~/Library/Preferences/LoFloccus/`, `~/.config/LoFloccus/`. Keys: `serveraddr` (127.0.0.1), `serverport` (random 40000-65534), `serverpath`, `serveruser` (`floccus`), `serverpasswd` (`fpass-` + 6 digits), `startatlogin`, `startminimized`, `hidetosystray`, `sharednetwork`, `portablemode`. Unknown keys are kept. An unreadable file is never overwritten.
+
+**Default sync folder:** `~/.config/LoFloccus/Storage` on every OS (Windows too). Only this folder is ever created; a chosen folder that is missing may be an unplugged drive.
+
+**Portable mode:** `lofloccus-settings.ini` next to the program, located from the exe path, never the working directory (1.2.5 bug at Windows login). It wins if present. macOS: next to the `.app`; disabled (greyed, tooltip) under `/Applications` or `~/Applications`.
+
+**Startup errors:** port already in use → our own message ("...most likely because LoFloccus is already running. This copy will now close."), no window or tray, exit. Other problems → window shown even if "Start minimized", message over it.
+
+**Tray:** with "Close / minimize to system tray" on, close and minimise hide the window and notify. "Start minimized" hides to tray, or minimises when tray mode is off. Sync folder and sharing changes restart the server.
+
+**Autostart:** Windows `HKCU\...\Run` value `LoFloccus`; macOS LaunchAgent `com.lofloccus.app.loginitem`; Linux `~/.config/autostart/LoFloccus.desktop`. Rewritten at each start when enabled.
+
+**Server security** (`server/guard.rs`; do not weaken). The Go server checked the raw URL incl. query and never checked `Destination`, so any file could be read or overwritten. Now:
+
+- Basic auth, constant-time compare.
+- The path and `Destination` are parsed once with dav-server's own parser, judged, and only the re-encoded result is forwarded.
+- Query strings are refused.
+- Suffix (case-sensitive): `.xbel .xbel.lock .html .html.lock .htm .htm.lock .temp`.
+- `/` allows only HEAD, PROPFIND, OPTIONS.
+- Refused: non-UTF-8, control chars, `\`; on Windows `:`, trailing dot/space, device names.
+- MOVE/COPY need a valid `Destination` on the same host (else 502), never onto itself.
+- PUT/DELETE/MOVE/COPY never touch a directory; MKCOL refused; POST/PATCH not offered.
+- Symlinks inside the folder are followed (accepted).
+
+Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `Overwrite: T`, PROPFIND depth 0.
+
+## Traps already hit
+
+- A message box opened inside eframe's event handler is **never drawn** (pending repaints keep the thread busy): use `alert_over` (own thread, owned by the window). The folder dialog works in the handler.
+- eframe shows the window after the first frame and keeps calling `App::logic` while hidden if a repaint is requested. Starting hidden uses DWM cloaking to avoid a flash.
+- Paths are stored with `/`, but the Windows folder dialog rejects them: use `platform::native_path`.
+- Turning off eframe's default features silently removed the system clipboard.
+- `tray-icon` has no notification API: `Shell_NotifyIconW` on its window, probing icon IDs 1..=32.
+- Icons: render every size from the SVG (the old large ones were upscaled bitmaps). Transparent pixels are filled with the blue so resizing leaves no dark rim.
+- egui tests: clear `textures_delta` when nothing paints; use `TextureHandle::resolution`, not `size`.
+
+## Testing the real app (only with permission)
+
+- Use a copy of the exe in a temp folder with its own `lofloccus-settings.ini`, so real settings are untouched (`startatlogin=false`).
+- To simulate a taken port, hold it with a small `TcpListener` script instead of a second app.
+- Posted mouse messages don't reach egui; press buttons through UI Automation (`InvokePattern`).
+
+## Not verified / open
+
+- macOS and Linux code and their scripts: never compiled or run.
+- ARM64: never built (needs `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools").
+- Not seen in the running app: tray notification, autostart/shared-network/portable checkboxes, the port-taken message, Ctrl+C copy, new icons in taskbar and tray.
+- No real Floccus sync and no second machine yet. The exe is unsigned (SmartScreen warning).
+- Once, "Open LoFloccus" from the tray failed to restore the window; never reproduced, cause unknown.
+- README shows a macOS badge and links the releases page, which has no 1.3.0 build yet.

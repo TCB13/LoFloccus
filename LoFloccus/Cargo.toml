@@ -1,0 +1,65 @@
+[package]
+name = "lofloccus"
+version = "1.3.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["TCB13"]
+license = "MIT"
+description = "Sync Floccus to a Local Folder!"
+
+[[bin]]
+name = "LoFloccus"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23.1"
+dav-server = { version = "0.12.1", default-features = false, features = ["localfs", "proppatch"] }
+dirs = "7.0.0"
+# The default features include the system clipboard.
+eframe = "0.38.1"
+egui = "0.38.1"
+http = "1"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["http1", "server-graceful", "tokio"] }
+if-addrs = "0.16.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+rand = "0.10.5"
+rfd = "0.18.0"
+subtle = "2.6.1"
+tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.28.0", default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.56.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+notify-rust = "4.19.0"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
+
+# Linux: the pure D-Bus tray backend needs no GTK main loop.
+[target.'cfg(not(any(target_os = "windows", target_os = "macos")))'.dependencies]
+notify-rust = "4.19.0"
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu"] }
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

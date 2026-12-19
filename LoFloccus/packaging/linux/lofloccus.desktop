@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LoFloccus
+Comment=Sync Floccus to a Local Folder!
+Exec=LoFloccus
+Icon=lofloccus
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=lofloccus

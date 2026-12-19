@@ -1,0 +1,12 @@
+# Regenerates the application icons from assets/icon.svg. Not part of the app.
+[package]
+name = "lofloccus-icons"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+resvg = "0.51.0"
+
+[workspace]
