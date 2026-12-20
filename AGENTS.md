@@ -14,7 +14,7 @@ It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app
 - Ask before installing anything (or say what to run). Approved so far: the Rust toolchain and crates.io downloads.
 - Ask before launching the app or automating the GUI on their desktop. Say how many launches; never loop. Don't kill their running copy.
 - No web technologies (no Tauri, Electron, webview).
-- Keep the 1.2.5 window: same buttons, text and behaviour.
+- Keep the 1.2.5 window's buttons, text and behaviour. The look is not the Windows one any more: it uses `egui-elegance` so it suits every OS (see **Look**).
 - The README follows the old README's layout and never says the app is a rewrite.
 - Release zips: `LoFloccus-1-3-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`).
 
@@ -30,7 +30,7 @@ LoFloccus/                  the Cargo project; run cargo from here
   src/app.rs                startup, window life (hide/restore/quit), message boxes, folder dialog
   src/tray.rs               tray menu ("Open LoFloccus", "Quit") and notification
   src/controller.rs         actions behind the checkboxes, server start/restart
-  src/ui.rs                 window 462x474, absolute layout; ViewModel in, Actions out; Logo
+  src/ui.rs                 window 540x630, elegance cards; ViewModel in, Actions out; Logo
   src/settings.rs           Qt-compatible INI, portable mode, atomic writes
   src/netinfo.rs            LAN addresses and the "Server:" label
   src/platform/             paths, autostart (windows.rs, macos.rs, linux.rs)
@@ -45,7 +45,7 @@ LoFloccus/                  the Cargo project; run cargo from here
   plans/IMPLEMENTATION_PLAN.md    original design notes; partly stale, rarely needed
 ```
 
-Stack: eframe/egui 0.38 (default features), tray-icon 0.28, dav-server 0.12, hyper 1 + tokio, rfd 0.18. Windows: windows-sys, winreg. macOS: objc2-app-kit, notify-rust. Linux: notify-rust, tray-icon `ksni`.
+Stack: eframe/egui 0.38 (default features), egui-elegance 0.22 (library name `elegance`), tray-icon 0.28, dav-server 0.12, hyper 1 + tokio, rfd 0.18. Windows: windows-sys, winreg. macOS: objc2-app-kit, notify-rust. Linux: notify-rust, tray-icon `ksni`.
 
 ## Commands
 
@@ -53,7 +53,7 @@ In PowerShell, if `cargo` is missing: `$env:PATH = "$env:USERPROFILE\.cargo\bin;
 
 ```
 cd LoFloccus
-cargo test                                   # 58 tests, no windows, loopback only
+cargo test                                   # 62 tests, no windows, loopback only
 cargo clippy --all-targets -- -D warnings    # keep clean
 cargo fmt
 cargo build --release
@@ -61,12 +61,14 @@ cargo run --release --manifest-path tools/icons/Cargo.toml      # regenerate ico
 powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1
 ```
 
-`LOFLOCCUS_SNAPSHOT=<file.png> cargo test --test window snapshot` saves a picture of the window.
+`LOFLOCCUS_SNAPSHOT=<folder> cargo test --test window snapshot` saves pictures of the window (`light`, `dark`, and `-ticked` variants) that can be opened with the Read tool, so UI changes can be checked without launching the app.
 A release build fails with "Access is denied" while the app is running: ask the maintainer to quit it.
 
 ## Behaviour and decisions
 
 **Settings** (`settings.ini`, same as 1.2.5): `%LOCALAPPDATA%\LoFloccus\`, `~/Library/Preferences/LoFloccus/`, `~/.config/LoFloccus/`. Keys: `serveraddr` (127.0.0.1), `serverport` (random 40000-65534), `serverpath`, `serveruser` (`floccus`), `serverpasswd` (`fpass-` + 6 digits), `startatlogin`, `startminimized`, `hidetosystray`, `sharednetwork`, `portablemode`. Unknown keys are kept. An unreadable file is never overwritten.
+
+**Look** (`ui.rs`): `egui-elegance` cards and widgets, flowing layout (no absolute coordinates). Follows the OS: `ui::install` sets `ThemePreference::System`, and `ui::show` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()` every frame, so a change of the OS mode applies live. Unknown OS mode falls back to dark (egui's default). No system fonts any more: egui's bundled ones, so text is identical on every OS and the window size is exact. Elegance has no bold face, so titles differ by size and colour only.
 
 **Default sync folder:** `~/.config/LoFloccus/Storage` on every OS (Windows too). Only this folder is ever created; a chosen folder that is missing may be an unplugged drive.
 
@@ -101,6 +103,9 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 - `tray-icon` has no notification API: `Shell_NotifyIconW` on its window, probing icon IDs 1..=32.
 - Icons: render every size from the SVG (the old large ones were upscaled bitmaps). Transparent pixels are filled with the blue so resizing leaves no dark rim.
 - egui tests: clear `textures_delta` when nothing paints; use `TextureHandle::resolution`, not `size`.
+- The root `Ui` copies its style before the app code runs, so after installing a theme `ui::show` calls `ui.set_style(ctx.global_style())`; without it a mode change shows one stale frame.
+- egui_kittest wraps the UI in an 8-point margin; tests grow the harness by 16 so the UI area is the real window size. Simulate the OS mode with `harness.input_mut().system_theme`.
+- Changing `WINDOW_SIZE`: the `everything_fits_in_the_window` test fails if the content no longer fits or leaves 12+ points empty.
 
 ## Testing the real app (only with permission)
 
@@ -112,6 +117,7 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 
 - macOS and Linux code and their scripts: never compiled or run.
 - ARM64: never built (needs `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools").
+- The elegance look and the dark/light switch are checked in off-screen renders and tests only, not yet in the running app on any OS (Linux's detection of the OS mode depends on winit/desktop portal).
 - Not seen in the running app: tray notification, autostart/shared-network/portable checkboxes, the port-taken message, Ctrl+C copy, new icons in taskbar and tray.
 - No real Floccus sync and no second machine yet. The exe is unsigned (SmartScreen warning).
 - Once, "Open LoFloccus" from the tray failed to restore the window; never reproduced, cause unknown.

@@ -18,6 +18,8 @@ dirs = "7.0.0"
 # The default features include the system clipboard.
 eframe = "0.38.1"
 egui = "0.38.1"
+# The widgets and the paired dark and light themes.
+egui-elegance = "0.22.0"
 http = "1"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["http1", "server-graceful", "tokio"] }

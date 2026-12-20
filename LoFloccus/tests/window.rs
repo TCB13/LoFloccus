@@ -8,7 +8,12 @@ struct State {
     view: ViewModel,
     actions: Vec<Action>,
     logo: ui::Logo,
+    /// The room the window's content took up.
+    used: egui::Vec2,
 }
+
+/// The harness puts this much empty space around what it runs.
+const HARNESS_MARGIN: f32 = 8.0;
 
 const ICON: &[u8] = include_bytes!("../assets/icon-256.png");
 
@@ -25,14 +30,22 @@ fn view() -> ViewModel {
 }
 
 fn harness(view: ViewModel) -> Harness<'static, State> {
+    harness_in(view, egui::Theme::Dark)
+}
+
+/// The window on a system that is in `mode`.
+fn harness_in(view: ViewModel, mode: egui::Theme) -> Harness<'static, State> {
     let state = State {
         view,
         actions: Vec::new(),
         logo: ui::Logo::new(ICON).unwrap(),
+        used: egui::Vec2::ZERO,
     };
     let mut installed = false;
+    let [width, height] = ui::WINDOW_SIZE;
     let mut harness = Harness::builder()
-        .with_size(ui::WINDOW_SIZE)
+        // So that the window itself is as big as the real one.
+        .with_size([width + 2.0 * HARNESS_MARGIN, height + 2.0 * HARNESS_MARGIN])
         .build_ui_state(
             move |ui, state: &mut State| {
                 if !installed {
@@ -42,12 +55,19 @@ fn harness(view: ViewModel) -> Harness<'static, State> {
                 let logo = state.logo.texture(ui.ctx());
                 let actions = ui::show(ui, &state.view, Some(logo));
                 state.actions.extend(actions);
+                state.used = ui.min_rect().size();
             },
             state,
         );
-    // Fonts and style take effect from the next frame.
+    // What the operating system tells the window, as `winit` would.
+    harness.input_mut().system_theme = Some(mode);
+    // The style takes effect from the next frame.
     harness.run();
     harness
+}
+
+fn is_dark(harness: &Harness<'_, State>) -> bool {
+    elegance::Theme::current(&harness.ctx).palette.is_dark
 }
 
 #[test]
@@ -119,6 +139,74 @@ fn portable_mode_can_be_greyed_out() {
 }
 
 #[test]
+fn follows_the_system_in_light_and_dark_mode() {
+    for (mode, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
+        let harness = harness_in(view(), mode);
+        assert_eq!(is_dark(&harness), dark, "{mode:?}");
+    }
+}
+
+#[test]
+fn changes_with_the_system_while_it_runs() {
+    let mut harness = harness_in(view(), egui::Theme::Light);
+    for (mode, dark) in [
+        (egui::Theme::Dark, true),
+        (egui::Theme::Light, false),
+        (egui::Theme::Dark, true),
+    ] {
+        harness.input_mut().system_theme = Some(mode);
+        harness.run();
+        assert_eq!(is_dark(&harness), dark, "{mode:?}");
+        // Whatever the mode, the window is still there.
+        harness.get_by_label("Change");
+    }
+}
+
+#[test]
+fn both_modes_keep_the_same_layout() {
+    let place = |mode| {
+        let harness = harness_in(view(), mode);
+        [
+            "Change",
+            "Start minimized",
+            "Password:",
+            "3. Recommended: Set a passphrase for encrypting your bookmarks files!",
+        ]
+        .map(|label| harness.get_by_label(label).rect())
+    };
+    assert_eq!(place(egui::Theme::Light), place(egui::Theme::Dark));
+}
+
+#[test]
+fn everything_fits_in_the_window() {
+    let harness = harness(view());
+    let [width, height] = ui::WINDOW_SIZE;
+    let used = harness.state().used;
+    assert!(used.y <= height, "{} points too tall", used.y - height);
+    assert!(
+        height - used.y < 12.0,
+        "{} points of the window are empty",
+        height - used.y
+    );
+    assert!(used.x <= width);
+
+    // The longest lines, which are not cut short and stay inside their card.
+    let inside = HARNESS_MARGIN + width - 16.0 - 18.0;
+    for label in [
+        "Run in portable mode (settings are saved on the app directory)",
+        "2. Choose \"XBEL file in WebDAV share\" and fill in the following details:",
+        "3. Recommended: Set a passphrase for encrypting your bookmarks files!",
+    ] {
+        let line = harness.get_by_label(label).rect();
+        assert!(
+            line.max.x < inside,
+            "{label}: {} past the card",
+            line.max.x - inside
+        );
+    }
+}
+
+#[test]
 fn the_logo_follows_the_screen_density() {
     let ctx = egui::Context::default();
     let mut logo = ui::Logo::new(ICON).unwrap();
@@ -136,13 +224,30 @@ fn the_logo_follows_the_screen_density() {
     }
 }
 
-/// Writes a picture of the window to the path in `LOFLOCCUS_SNAPSHOT`, for
-/// comparing with the Qt app by eye.
+/// Writes `light.png` and `dark.png`, pictures of the window, to the folder
+/// in `LOFLOCCUS_SNAPSHOT`, for looking at them.
 #[test]
 fn snapshot() {
-    let Ok(path) = std::env::var("LOFLOCCUS_SNAPSHOT") else {
+    let Ok(folder) = std::env::var("LOFLOCCUS_SNAPSHOT") else {
         return;
     };
-    let mut harness = harness(view());
-    harness.render().unwrap().save(path).unwrap();
+    let folder = std::path::Path::new(&folder);
+    std::fs::create_dir_all(folder).unwrap();
+    // Some boxes ticked, and the one that can be unavailable.
+    let busy = ViewModel {
+        start_minimized: true,
+        hide_to_tray: true,
+        portable_available: false,
+        ..view()
+    };
+    for (name, mode, view) in [
+        ("light", egui::Theme::Light, view()),
+        ("dark", egui::Theme::Dark, view()),
+        ("light-ticked", egui::Theme::Light, busy.clone()),
+        ("dark-ticked", egui::Theme::Dark, busy),
+    ] {
+        let mut harness = harness_in(view, mode);
+        let picture = harness.render().unwrap();
+        picture.save(folder.join(format!("{name}.png"))).unwrap();
+    }
 }

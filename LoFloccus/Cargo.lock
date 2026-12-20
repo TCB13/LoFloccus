@@ -1003,6 +1003,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui-elegance"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "722babc30654bd9997d652465bdd494d1f1f2fdd63d89a68a3a15216554d144b"
+dependencies = [
+ "egui",
+ "js-sys",
+]
+
+[[package]]
 name = "egui-wgpu"
 version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2166,6 +2176,7 @@ dependencies = [
  "dirs",
  "eframe",
  "egui",
+ "egui-elegance",
  "egui_kittest",
  "http",
  "hyper",
