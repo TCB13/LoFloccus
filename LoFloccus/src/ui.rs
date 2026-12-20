@@ -1,13 +1,14 @@
 //! The window: `egui-elegance` cards and controls, in the light or dark theme
 //! that matches the system.
 
+use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use egui::{
-    Align, CornerRadius, FontId, Frame, Grid, Label, Layout, Margin, Rect, RichText, Sense, Stroke,
-    TextureHandle, Ui, pos2, vec2,
+    Align, CornerRadius, FontData, FontFamily, FontId, Frame, Grid, Label, Layout, Margin, Rect,
+    RichText, Sense, Stroke, TextureHandle, Ui, pos2, vec2,
 };
 use elegance::{Button, Card, Checkbox, Theme, Tooltip};
 
-pub const WINDOW_SIZE: [f32; 2] = [540.0, 630.0];
+pub const WINDOW_SIZE: [f32; 2] = [576.0, 639.0];
 
 /// Space between the window's edge and the content.
 const MARGIN: i8 = 16;
@@ -46,8 +47,25 @@ pub enum Action {
     Portable(bool),
 }
 
-/// Makes the window follow the system's light or dark mode.
+/// Inter, under the SIL Open Font Licence (`assets/fonts/Inter-OFL.txt`).
+const INTER: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+
+/// The text font, then, for what it lacks (CJK, Arabic, symbols, and so on),
+/// egui's own fonts and the ones found on the system.
+fn install_font(ctx: &egui::Context) {
+    ctx.add_font(FontInsert::new(
+        "Inter",
+        FontData::from_static(INTER),
+        vec![InsertFontFamily {
+            family: FontFamily::Proportional,
+            priority: FontPriority::Highest,
+        }],
+    ));
+}
+
+/// Sets the font, and makes the window follow the system's light or dark mode.
 pub fn install(ctx: &egui::Context) {
+    install_font(ctx);
     ctx.set_theme(egui::ThemePreference::System);
     follow_system(ctx);
 }

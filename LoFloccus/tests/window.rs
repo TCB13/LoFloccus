@@ -190,14 +190,20 @@ fn everything_fits_in_the_window() {
     );
     assert!(used.x <= width);
 
-    // The longest lines, which are not cut short and stay inside their card.
+    // The longest lines stay on one line and inside their card.
     let inside = HARNESS_MARGIN + width - 16.0 - 18.0;
     for label in [
+        "Allow other devices to sync with this instance (dangerous)",
         "Run in portable mode (settings are saved on the app directory)",
         "2. Choose \"XBEL file in WebDAV share\" and fill in the following details:",
         "3. Recommended: Set a passphrase for encrypting your bookmarks files!",
     ] {
         let line = harness.get_by_label(label).rect();
+        assert!(
+            line.height() < 24.0,
+            "{label}: wraps onto a second line ({} points high)",
+            line.height()
+        );
         assert!(
             line.max.x < inside,
             "{label}: {} past the card",

@@ -4,19 +4,19 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-LoFloccus 1.3.0: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
+LoFloccus 1.4.0: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
 
-It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app is `a71e5b5` (`git show a71e5b5:LoFloccus/lofloccus.cpp`). The rewrite was uncommitted when this was written.
+It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app is `a71e5b5` (`git show a71e5b5:LoFloccus/lofloccus.cpp`). The Rust version starts at commit `cbeee53`.
 
 ## Rules from the maintainer
 
 - Ask questions before starting when something is unclear.
-- Ask before installing anything (or say what to run). Approved so far: the Rust toolchain and crates.io downloads.
+- Ask before installing anything (or say what to run). Approved so far: the Rust toolchain, crates.io downloads, and font files from their official GitHub repos (DM Sans, Inter).
 - Ask before launching the app or automating the GUI on their desktop. Say how many launches; never loop. Don't kill their running copy.
 - No web technologies (no Tauri, Electron, webview).
 - Keep the 1.2.5 window's buttons, text and behaviour. The look is not the Windows one any more: it uses `egui-elegance` so it suits every OS (see **Look**).
 - The README follows the old README's layout and never says the app is a rewrite.
-- Release zips: `LoFloccus-1-3-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`).
+- Release zips: `LoFloccus-1-4-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`).
 
 ## Layout
 
@@ -30,7 +30,7 @@ LoFloccus/                  the Cargo project; run cargo from here
   src/app.rs                startup, window life (hide/restore/quit), message boxes, folder dialog
   src/tray.rs               tray menu ("Open LoFloccus", "Quit") and notification
   src/controller.rs         actions behind the checkboxes, server start/restart
-  src/ui.rs                 window 540x630, elegance cards; ViewModel in, Actions out; Logo
+  src/ui.rs                 window 576x639, elegance cards, Inter; ViewModel in, Actions out; Logo
   src/settings.rs           Qt-compatible INI, portable mode, atomic writes
   src/netinfo.rs            LAN addresses and the "Server:" label
   src/platform/             paths, autostart (windows.rs, macos.rs, linux.rs)
@@ -38,6 +38,7 @@ LoFloccus/                  the Cargo project; run cargo from here
   tests/server.rs           end to end over loopback
   tests/window.rs           egui_kittest, off screen
   assets/                   icon.svg is the source; the rest is generated
+  assets/fonts/             Inter-Regular.ttf (unmodified) + Inter-OFL.txt
   tools/icons/              icon generator (separate workspace, uses resvg)
   packaging/windows/package.ps1   builds and zips; -Arch x64|arm64|all
   packaging/macos/make-app.sh     .app + zip
@@ -68,7 +69,7 @@ A release build fails with "Access is denied" while the app is running: ask the 
 
 **Settings** (`settings.ini`, same as 1.2.5): `%LOCALAPPDATA%\LoFloccus\`, `~/Library/Preferences/LoFloccus/`, `~/.config/LoFloccus/`. Keys: `serveraddr` (127.0.0.1), `serverport` (random 40000-65534), `serverpath`, `serveruser` (`floccus`), `serverpasswd` (`fpass-` + 6 digits), `startatlogin`, `startminimized`, `hidetosystray`, `sharednetwork`, `portablemode`. Unknown keys are kept. An unreadable file is never overwritten.
 
-**Look** (`ui.rs`): `egui-elegance` cards and widgets, flowing layout (no absolute coordinates). Follows the OS: `ui::install` sets `ThemePreference::System`, and `ui::show` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()` every frame, so a change of the OS mode applies live. Unknown OS mode falls back to dark (egui's default). No system fonts any more: egui's bundled ones, so text is identical on every OS and the window size is exact. Elegance has no bold face, so titles differ by size and colour only.
+**Look** (`ui.rs`): `egui-elegance` cards and widgets, flowing layout (no absolute coordinates). Follows the OS: `ui::install` sets `ThemePreference::System`, and `ui::show` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()` every frame, so a change of the OS mode applies live. Unknown OS mode falls back to dark (egui's default). **Font:** Inter Regular (SIL OFL 1.1, static `extras/ttf/Inter-Regular.ttf` from the `rsms/inter` v4.1 release zip, committed unmodified with its licence text), added with `ctx.add_font` at `FontPriority::Highest` in `ui::install`. egui's Ubuntu-Light, Elegance's symbols font and eframe's `system_fonts` (CJK etc.) stay behind it as fallbacks; monospace (credentials) is still egui's Hack. No system UI fonts, so text is identical on every OS and the window size is exact. Elegance has no bold face, so titles differ by size and colour only. Satoshi was asked for and **not used**: its ITF Free Font License forbids redistributing the font files (a public repo counts) and subsetting/converting. DM Sans was tried first and dropped (maintainer: "doesn't look very good"); Inter is the current choice. Inter is wider than Ubuntu-Light or DM Sans: at 540 wide the last instruction wrapped. A different font changes the width and height of the content, so retune `WINDOW_SIZE` (the fit test says by how much).
 
 **Default sync folder:** `~/.config/LoFloccus/Storage` on every OS (Windows too). Only this folder is ever created; a chosen folder that is missing may be an unplugged drive.
 
@@ -105,7 +106,7 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 - egui tests: clear `textures_delta` when nothing paints; use `TextureHandle::resolution`, not `size`.
 - The root `Ui` copies its style before the app code runs, so after installing a theme `ui::show` calls `ui.set_style(ctx.global_style())`; without it a mode change shows one stale frame.
 - egui_kittest wraps the UI in an 8-point margin; tests grow the harness by 16 so the UI area is the real window size. Simulate the OS mode with `harness.input_mut().system_theme`.
-- Changing `WINDOW_SIZE`: the `everything_fits_in_the_window` test fails if the content no longer fits or leaves 12+ points empty.
+- Changing `WINDOW_SIZE`: the `everything_fits_in_the_window` test fails if the content no longer fits, leaves 12+ points empty, or one of the long lines wraps (a wrapped label still fits the window, so check line heights).
 
 ## Testing the real app (only with permission)
 
@@ -121,4 +122,4 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 - Not seen in the running app: tray notification, autostart/shared-network/portable checkboxes, the port-taken message, Ctrl+C copy, new icons in taskbar and tray.
 - No real Floccus sync and no second machine yet. The exe is unsigned (SmartScreen warning).
 - Once, "Open LoFloccus" from the tray failed to restore the window; never reproduced, cause unknown.
-- README shows a macOS badge and links the releases page, which has no 1.3.0 build yet.
+- README shows a macOS badge and links the releases page, which has no 1.4.0 build yet.
