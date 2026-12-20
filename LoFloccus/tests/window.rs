@@ -213,6 +213,37 @@ fn everything_fits_in_the_window() {
 }
 
 #[test]
+fn the_change_button_stays_at_the_right_edge() {
+    let right_edge = |path: &str| {
+        let harness = harness(ViewModel {
+            sync_path: path.into(),
+            ..view()
+        });
+        harness.get_by_label("Change").rect().max.x
+    };
+    // So long that it has to be cut, which makes the button sit at the edge.
+    let long = "C:/Users/Someone/Documents/Some/Very/Deep/Folder/Structure/That/Is/Wider/Than/The/Whole/Window/Bookmarks";
+    let edge = right_edge(long);
+    let [width, _] = ui::WINDOW_SIZE;
+    assert!(
+        edge < HARNESS_MARGIN + width,
+        "the button is outside the window"
+    );
+
+    for path in [
+        "C:/B",
+        "C:/Bookmarks",
+        "/home/someone/.config/LoFloccus/Storage",
+    ] {
+        let moved = right_edge(path) - edge;
+        assert!(
+            moved.abs() < 0.5,
+            "{path}: the button is {moved} points from the right edge"
+        );
+    }
+}
+
+#[test]
 fn the_logo_follows_the_screen_density() {
     let ctx = egui::Context::default();
     let mut logo = ui::Logo::new(ICON).unwrap();

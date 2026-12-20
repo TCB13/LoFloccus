@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-LoFloccus 1.4.0: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
+LoFloccus 1.4.1: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
 
 It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app is `a71e5b5` (`git show a71e5b5:LoFloccus/lofloccus.cpp`). The Rust version starts at commit `cbeee53`.
 
@@ -16,7 +16,7 @@ It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app
 - No web technologies (no Tauri, Electron, webview).
 - Keep the 1.2.5 window's buttons, text and behaviour. The look is not the Windows one any more: it uses `egui-elegance` so it suits every OS (see **Look**).
 - The README follows the old README's layout and never says the app is a rewrite.
-- Release packages: `LoFloccus-1-4-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `LoFloccus-1-4-1-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions.
 
 ## Layout
@@ -57,7 +57,7 @@ In PowerShell, if `cargo` is missing: `$env:PATH = "$env:USERPROFILE\.cargo\bin;
 
 ```
 cd LoFloccus
-cargo test                                   # 62 tests, no windows, loopback only
+cargo test                                   # 63 tests, no windows, loopback only
 cargo clippy --all-targets -- -D warnings    # keep clean
 cargo fmt
 cargo build --release
@@ -128,4 +128,4 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 - Not seen in the running app: tray notification, autostart/shared-network/portable checkboxes, the port-taken message, Ctrl+C copy, new icons in taskbar and tray.
 - No real Floccus sync and no second machine yet. The exe is unsigned (SmartScreen warning).
 - Once, "Open LoFloccus" from the tray failed to restore the window; never reproduced, cause unknown.
-- README shows a macOS badge and links the releases page, which has no 1.4.0 build yet.
+- README shows a macOS badge and links the releases page; releases now come from the Release workflow (1.4.0 was the first, 1.4.1 fixes the "Change" button position).

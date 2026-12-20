@@ -156,6 +156,9 @@ fn settings(ui: &mut Ui, theme: &Theme, view: &ViewModel, actions: &mut Vec<Acti
         let room = ui.available_width() - CHANGE_WIDTH - ui.spacing().item_spacing.x;
         let strip = vec2(room.max(0.0), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(strip, Layout::left_to_right(Align::Center), |ui| {
+            // A strip only takes the room its content uses, so a short path would
+            // pull the button towards it. This keeps the button at the right edge.
+            ui.set_min_width(strip.x);
             ui.add(Label::new(&view.sync_path).truncate());
         });
         if ui
