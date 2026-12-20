@@ -41,11 +41,13 @@ $ErrorActionPreference = 'Stop'
 $output = Join-Path $project 'target\release'
 New-Item -ItemType Directory -Force $output | Out-Null
 $license = Join-Path $project '..\LICENSE'
+# The Inter font is inside the program; its licence must travel with it.
+$fontLicense = Join-Path $project 'assets\fonts\Inter-OFL.txt'
 foreach ($name in $wanted) {
     $exe = Join-Path $project "target\$($targets[$name])\release\LoFloccus.exe"
     # Release names have dashes, no dots: LoFloccus-1-2-5-Win-x64.zip
     $version = (Get-Item $exe).VersionInfo.ProductVersion -replace '\.', '-'
     $zip = Join-Path $output "LoFloccus-$version-Win-$name.zip"
-    Compress-Archive -LiteralPath $exe, $license -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath $exe, $license, $fontLicense -DestinationPath $zip -Force
     Write-Host "Packaged $zip"
 }

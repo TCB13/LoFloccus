@@ -40,8 +40,8 @@ LoFloccus/                  the Cargo project; run cargo from here
   assets/                   icon.svg is the source; the rest is generated
   assets/fonts/             Inter-Regular.ttf (unmodified) + Inter-OFL.txt
   tools/icons/              icon generator (separate workspace, uses resvg)
-  packaging/windows/package.ps1   builds and zips; -Arch x64|arm64|all
-  packaging/macos/make-app.sh     .app + zip
+  packaging/windows/package.ps1   builds and zips (exe, LICENSE, Inter-OFL.txt); -Arch x64|arm64|all
+  packaging/macos/make-app.sh     .app + zip (same licence files in Resources)
   packaging/linux/install.sh      per-user install (no release zip)
   plans/IMPLEMENTATION_PLAN.md    original design notes; partly stale, rarely needed
 ```
