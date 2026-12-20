@@ -1,0 +1,132 @@
+# Builds LoFloccus for every platform and, for a tag like 1.4.0, drafts a
+# GitHub release with the packages attached. Run by hand it only builds: the
+# packages are then under "Artifacts" on the run's page.
+#
+# To release: set the version in Cargo.toml and packaging/macos/Info.plist,
+# push, then:  git tag 1.4.0 && git push origin 1.4.0
+name: Release
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Stops a tag that does not match the version inside the program.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the version in the code
+        if: github.ref_type == 'tag'
+        run: |
+          wanted="$GITHUB_REF_NAME"
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' LoFloccus/Cargo.toml | head -n 1)
+          plist=$(sed -n '/CFBundleShortVersionString/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' LoFloccus/packaging/macos/Info.plist)
+          echo "tag: $wanted, Cargo.toml: $cargo, Info.plist: $plist"
+          if [ "$cargo" != "$wanted" ] || [ "$plist" != "$wanted" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the version in Cargo.toml and Info.plist."
+            exit 1
+          fi
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-latest }
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      # The runners ship an older Rust than rust-version in Cargo.toml.
+      - name: Install the current stable Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build and zip
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File LoFloccus/packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Win-${{ matrix.arch }}
+          path: LoFloccus/target/release/LoFloccus-*-Win-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS (Apple silicon and Intel)
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the current stable Rust, for both kinds of Mac
+        run: |
+          rustup toolchain install stable --profile minimal -t aarch64-apple-darwin -t x86_64-apple-darwin
+          rustup default stable
+      - name: Build the app and zip it
+        run: UNIVERSAL=1 sh LoFloccus/packaging/macos/make-app.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macOS
+          path: LoFloccus/target/release/LoFloccus-*-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux x64 (Fedora)
+    needs: version
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install the build tools
+        run: dnf install -y gcc pkgconf-pkg-config curl git tar gzip
+      - uses: actions/checkout@v7
+      - name: Install the current stable Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build and pack
+        run: sh LoFloccus/packaging/linux/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Linux-x64
+          path: LoFloccus/target/release/LoFloccus-*-Linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # Only for a tag. A draft: check it, then press "Publish release".
+  release:
+    needs: [windows, macos, linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+      - name: Collect the packages and their checksums
+        run: |
+          mkdir files
+          mv dist/*/* files/
+          (cd files && sha256sum * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt files/
+          ls -l files
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" files/*
+          --repo "$GITHUB_REPOSITORY"
+          --title "LoFloccus $GITHUB_REF_NAME"
+          --generate-notes --verify-tag --draft

@@ -6,7 +6,10 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 bin=$HOME/.local/bin
-program=$here/../../target/release/LoFloccus
+# In a release archive the program sits next to this script; in the source
+# tree it is in the build folder.
+program=$here/LoFloccus
+[ -x "$program" ] || program=$here/../../target/release/LoFloccus
 
 if [ ! -x "$program" ]; then
     echo "Build LoFloccus first: cargo build --release" >&2

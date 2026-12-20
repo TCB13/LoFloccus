@@ -16,12 +16,14 @@ It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app
 - No web technologies (no Tauri, Electron, webview).
 - Keep the 1.2.5 window's buttons, text and behaviour. The look is not the Windows one any more: it uses `egui-elegance` so it suits every OS (see **Look**).
 - The README follows the old README's layout and never says the app is a rewrite.
-- Release zips: `LoFloccus-1-4-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`).
+- Release packages: `LoFloccus-1-4-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions.
 
 ## Layout
 
 ```
 AGENTS.md  README.md  LICENSE  .gitignore (the only one)
+.github/workflows/          ci.yml (checks) and release.yml (builds all, drafts the release)
 LoFloccus/                  the Cargo project; run cargo from here
   Cargo.toml                version lives here (also packaging/macos/Info.plist, by hand)
   .cargo/config.toml        static C runtime on Windows (x64 and ARM64)
@@ -41,8 +43,9 @@ LoFloccus/                  the Cargo project; run cargo from here
   assets/fonts/             Inter-Regular.ttf (unmodified) + Inter-OFL.txt
   tools/icons/              icon generator (separate workspace, uses resvg)
   packaging/windows/package.ps1   builds and zips (exe, LICENSE, Inter-OFL.txt); -Arch x64|arm64|all
-  packaging/macos/make-app.sh     .app + zip (same licence files in Resources)
-  packaging/linux/install.sh      per-user install (no release zip)
+  packaging/macos/make-app.sh     .app + zip (same licence files in Resources); UNIVERSAL=1 = Apple silicon + Intel
+  packaging/linux/package.sh      .tar.gz: program, install.sh, desktop file, icons, licences
+  packaging/linux/install.sh      per-user install; finds the program next to itself (archive) or in target/release
   plans/IMPLEMENTATION_PLAN.md    original design notes; partly stale, rarely needed
 ```
 
@@ -116,8 +119,11 @@ Floccus uses GET/PUT/DELETE on `<file>.lock`, `PUT <file>.temp` then MOVE with `
 
 ## Not verified / open
 
-- macOS and Linux code and their scripts: never compiled or run.
-- ARM64: never built (needs `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools").
+- macOS and Linux code and their scripts: never compiled or run on a real system.
+- `.github/workflows`: never run on GitHub. Checked only for YAML structure, `sh -n` on the scripts, the tag/version check and the checksum step, and `package.sh` + `install.sh` on a fake tree. Likely first-run problems: missing Fedora packages (the list is a guess), the wgpu window tests on runners without a GPU, the macOS universal build. Action versions (`checkout` v7, `upload-artifact` v7, `download-artifact` v8) were read from the actions' release pages.
+- Releasing: set the version (Cargo.toml, Info.plist), push, then `git tag X.Y.Z && git push origin X.Y.Z` (the tag is just the number, no `v`; only tags like `1.4.0` start the release). The tag must match the version or the run stops. The release is created as a **draft** with a `SHA256SUMS.txt`; publish it by hand. "Run workflow" on the Release page only builds (packages appear as artifacts).
+- Windows ARM64: built only by the `windows-11-arm` runner so far (never run). The runner image has Rust 1.92, older than `rust-version`, so every job runs `rustup toolchain install stable`. Building it locally would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
+- Linux builds in a `fedora:latest` container, so the binary needs a glibc as new as Fedora's. GNOME shows no tray icons without the AppIndicator extension, so "hide to tray" can leave no way to reopen the window there.
 - The elegance look and the dark/light switch are checked in off-screen renders and tests only, not yet in the running app on any OS (Linux's detection of the OS mode depends on winit/desktop portal).
 - Not seen in the running app: tray notification, autostart/shared-network/portable checkboxes, the port-taken message, Ctrl+C copy, new icons in taskbar and tray.
 - No real Floccus sync and no second machine yet. The exe is unsigned (SmartScreen warning).

@@ -1,10 +1,23 @@
 #!/bin/sh
 # Builds target/release/LoFloccus.app and zips it, ready to attach to a release.
+#
+#   make-app.sh              for this Mac
+#   UNIVERSAL=1 make-app.sh  one program for Apple silicon and Intel Macs
+#                            (needs: rustup target add aarch64-apple-darwin x86_64-apple-darwin)
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-cargo build --release
+if [ "${UNIVERSAL:-}" = 1 ]; then
+    cargo build --release --target aarch64-apple-darwin
+    cargo build --release --target x86_64-apple-darwin
+    mkdir -p target/release
+    lipo -create -output target/release/LoFloccus \
+        target/aarch64-apple-darwin/release/LoFloccus \
+        target/x86_64-apple-darwin/release/LoFloccus
+else
+    cargo build --release
+fi
 
 app=target/release/LoFloccus.app
 rm -rf "$app"
