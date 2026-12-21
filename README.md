@@ -7,7 +7,7 @@ Sync Floccus to a Local Folder!
 ![Mac OS](https://img.shields.io/badge/mac%20os-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 
-![LoFloccus](https://cdn.tcb13.com/2026/lofloccus-1-4-1.jpg)
+![LoFloccus](Screenshots/LoFloccus-1-4-1.png)
 
 ## Download LoFloccus
 
