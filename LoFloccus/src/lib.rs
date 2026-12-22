@@ -8,5 +8,6 @@ pub mod platform;
 pub mod server;
 pub mod settings;
 pub mod ui;
+pub mod update;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

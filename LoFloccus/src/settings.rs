@@ -20,6 +20,7 @@ pub const START_MINIMIZED: &str = "startminimized";
 pub const HIDE_TO_TRAY: &str = "hidetosystray";
 pub const SHARED_NETWORK: &str = "sharednetwork";
 pub const PORTABLE_MODE: &str = "portablemode";
+pub const CHECK_UPDATES: &str = "checkupdates";
 
 const GENERAL: &str = "General";
 
@@ -285,6 +286,7 @@ impl Store {
             (START_MINIMIZED, "false"),
             (HIDE_TO_TRAY, "false"),
             (SHARED_NETWORK, "false"),
+            (CHECK_UPDATES, "true"),
         ] {
             if store.ini.get(key).is_none() {
                 store.ini.set(key, value);

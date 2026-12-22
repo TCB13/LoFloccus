@@ -24,7 +24,8 @@ This tool was designed to:
 2) Restrict Floccus access to a single directory and read/write access limited to `*.xbel, *.xbel.lock, *.html, *.html.lock, *.htm, *.htm.lock and *.temp` files;
 3) Generate a random port, username and password for each setup;
 4) Store your XBEL/HTML bookmarks location and other settings across sessions;
-5) Minimize to Windows tray / macOS top menu bar.
+5) Minimize to Windows tray / macOS top menu bar;
+6) Check for a new release at startup and update itself when you ask (can be turned off).
 
 Enjoy the best of Floccus and combine it with favourite sync tool!
 

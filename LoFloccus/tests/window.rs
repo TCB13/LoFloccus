@@ -2,7 +2,7 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use lofloccus::ui::{self, Action, ViewModel};
+use lofloccus::ui::{self, Action, Update, ViewModel};
 
 struct State {
     view: ViewModel,
@@ -25,6 +25,7 @@ fn view() -> ViewModel {
         username: "floccus".into(),
         password: "fpass-338982".into(),
         portable_available: true,
+        check_updates: true,
         ..ViewModel::default()
     }
 }
@@ -84,6 +85,7 @@ fn shows_the_original_text() {
         "Close / minimize to system tray or top menu bar",
         "Allow other devices to sync with this instance (dangerous)",
         "Run in portable mode (settings are saved on the app directory)",
+        "Check for updates at startup",
         "Connect your Floccus Browser Extension",
         "1. Open Floccus and click \"+ New Account\"",
         "2. Choose \"XBEL file in WebDAV share\" and fill in the following details:",
@@ -117,12 +119,49 @@ fn controls_report_what_was_clicked() {
             "Run in portable mode (settings are saved on the app directory)",
             Action::Portable(true),
         ),
+        // Ticked to begin with.
+        ("Check for updates at startup", Action::CheckUpdates(false)),
     ] {
         let mut harness = harness(view());
         harness.get_by_label(label).click();
         harness.run();
         assert_eq!(harness.state().actions, [action], "{label}");
     }
+}
+
+#[test]
+fn an_update_can_be_started_once() {
+    let window = |update| harness(ViewModel { update, ..view() });
+    assert!(window(Update::None).query_by_label("Update Now").is_none());
+
+    let mut available = window(Update::Available);
+    available.get_by_label("Update Now").click();
+    available.run();
+    assert_eq!(available.state().actions, [Action::UpdateNow]);
+
+    let mut installing = window(Update::Installing);
+    installing.get_by_label("Updating...").click();
+    installing.run();
+    assert!(installing.state().actions.is_empty());
+}
+
+#[test]
+fn the_update_button_is_at_the_right_and_moves_nothing() {
+    let without = harness(view());
+    let with = harness(ViewModel {
+        update: Update::Available,
+        ..view()
+    });
+    for label in ["Check for updates at startup", "Password:"] {
+        assert_eq!(
+            without.get_by_label(label).rect(),
+            with.get_by_label(label).rect(),
+            "{label}"
+        );
+    }
+    let button = with.get_by_label("Update Now").rect();
+    let change = with.get_by_label("Change").rect();
+    assert!((button.max.x - change.max.x).abs() < 0.5);
 }
 
 #[test]
@@ -281,7 +320,23 @@ fn snapshot() {
         ("light", egui::Theme::Light, view()),
         ("dark", egui::Theme::Dark, view()),
         ("light-ticked", egui::Theme::Light, busy.clone()),
-        ("dark-ticked", egui::Theme::Dark, busy),
+        ("dark-ticked", egui::Theme::Dark, busy.clone()),
+        (
+            "light-update",
+            egui::Theme::Light,
+            ViewModel {
+                update: Update::Available,
+                ..busy.clone()
+            },
+        ),
+        (
+            "dark-update",
+            egui::Theme::Dark,
+            ViewModel {
+                update: Update::Available,
+                ..view()
+            },
+        ),
     ] {
         let mut harness = harness_in(view, mode);
         let picture = harness.render().unwrap();

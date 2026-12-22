@@ -1,14 +1,16 @@
 //! Startup and the window's life: close and minimise to tray, restore, quit.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, ViewportCommand};
 use lofloccus::VERSION;
 use lofloccus::controller::Controller;
 use lofloccus::platform;
 use lofloccus::server::StartError;
-use lofloccus::ui::{self, Action, ViewModel};
+use lofloccus::ui::{self, Action, Update, ViewModel};
+use lofloccus::update::{self, InstallError, Updater};
 
 use crate::tray::{Command, Tray};
 
@@ -22,6 +24,18 @@ const WINDOW_ICON: &[u8] = ICON;
 
 const BACKGROUND_MESSAGE: &str =
     "LoFloccus is running in the background. Click the menu for more options.";
+
+/// Given to the copy started after an update, so that its window is as this
+/// one's was, whatever "Start minimized" says.
+const SHOWN: &str = "--shown";
+const HIDDEN: &str = "--hidden";
+
+/// From the threads that look for and install updates.
+enum UpdateEvent {
+    /// The version of a newer release.
+    Found(String),
+    Installed(Result<(), InstallError>),
+}
 
 /// Shown before a new copy gives up and closes.
 fn port_taken(port: u16) -> String {
@@ -73,8 +87,14 @@ pub fn run() -> Result<(), String> {
         }
         Err(error) => messages.push(error.to_string()),
     }
+    let asked = std::env::args_os().nth(1);
+    let start_minimized = match asked.as_deref().and_then(OsStr::to_str) {
+        Some(SHOWN) => false,
+        Some(HIDDEN) => true,
+        _ => controller.start_minimized(),
+    };
     // A problem is shown at once, so the window is not kept out of sight.
-    let start_minimized = controller.start_minimized() && messages.is_empty();
+    let start_minimized = start_minimized && messages.is_empty();
 
     let icon = image::load_from_memory(WINDOW_ICON)
         .map_err(|error| error.to_string())?
@@ -105,7 +125,8 @@ pub fn run() -> Result<(), String> {
         "LoFloccus",
         options,
         Box::new(move |cc| {
-            let app = App::new(cc, controller, start_minimized, messages)?;
+            let updater = Updater::new(exe);
+            let app = App::new(cc, controller, updater, start_minimized, messages)?;
             Ok(Box::new(app))
         }),
     )
@@ -151,6 +172,12 @@ struct App {
     logo: ui::Logo,
     tray: Option<Tray>,
     commands: Receiver<Command>,
+    updater: Updater,
+    update_sender: Sender<UpdateEvent>,
+    update_events: Receiver<UpdateEvent>,
+    /// The newer release there is to install.
+    newer: Option<String>,
+    installing: bool,
     /// The window is in the tray.
     hidden: bool,
     was_minimized: bool,
@@ -170,6 +197,7 @@ impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
         controller: Controller,
+        updater: Updater,
         start_minimized: bool,
         messages: Vec<String>,
     ) -> Result<Self, String> {
@@ -198,9 +226,16 @@ impl App {
             window
         };
 
-        Ok(Self {
+        let (update_sender, update_events) = mpsc::channel();
+
+        let app = Self {
             view: controller.view(),
             controller,
+            updater,
+            update_sender,
+            update_events,
+            newer: None,
+            installing: false,
             logo,
             tray,
             commands,
@@ -212,7 +247,124 @@ impl App {
             messages,
             #[cfg(windows)]
             cloaked,
-        })
+        };
+        if app.controller.check_updates() {
+            app.check_for_updates(&cc.egui_ctx);
+        }
+        Ok(app)
+    }
+
+    /// Looks for a newer release, without holding anything up.
+    fn check_for_updates(&self, ctx: &egui::Context) {
+        let (updater, sender, ctx) = (
+            self.updater.clone(),
+            self.update_sender.clone(),
+            ctx.clone(),
+        );
+        std::thread::spawn(move || match updater.check() {
+            Ok(Some(version)) => {
+                let _ = sender.send(UpdateEvent::Found(version));
+                ctx.request_repaint();
+            }
+            Ok(None) => {}
+            // Being offline is no reason to bother anyone.
+            Err(error) => eprintln!("Could not check for updates: {error}"),
+        });
+    }
+
+    /// Downloads and installs the newer release, if there is one.
+    fn start_update(&mut self, ctx: &egui::Context) -> bool {
+        let Some(version) = self.newer.clone().filter(|_| !self.installing) else {
+            return false;
+        };
+        self.installing = true;
+        self.refresh_view();
+        ctx.request_repaint();
+        let (updater, sender, ctx) = (
+            self.updater.clone(),
+            self.update_sender.clone(),
+            ctx.clone(),
+        );
+        std::thread::spawn(move || {
+            let result = updater.install(&version);
+            let _ = sender.send(UpdateEvent::Installed(result));
+            ctx.request_repaint();
+        });
+        true
+    }
+
+    fn refresh_view(&mut self) {
+        self.view = self.controller.view();
+        self.view.update = match (&self.newer, self.installing) {
+            (_, true) => Update::Installing,
+            (Some(_), false) => Update::Available,
+            (None, false) => Update::None,
+        };
+    }
+
+    fn handle_update_events(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        while let Ok(event) = self.update_events.try_recv() {
+            match event {
+                // The box may have been unticked while the answer was coming.
+                UpdateEvent::Found(version) if self.controller.check_updates() => {
+                    if let Some(tray) = &self.tray {
+                        tray.notify_update(&version);
+                    }
+                    self.newer = Some(version);
+                    self.refresh_view();
+                    ctx.request_repaint();
+                }
+                UpdateEvent::Found(_) => {}
+                UpdateEvent::Installed(Ok(())) => self.restart(ctx, frame),
+                UpdateEvent::Installed(Err(error)) => {
+                    self.installing = false;
+                    self.restore(ctx);
+                    alert_over(frame, &error.to_string());
+                    if matches!(error, InstallError::CannotReplace(_)) {
+                        platform::open_url(update::DOWNLOAD_PAGE);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Starts the newly installed program in place of this one.
+    fn restart(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let minimized = ctx.input(|input| input.viewport().minimized == Some(true));
+        let window = if self.hidden || minimized {
+            HIDDEN
+        } else {
+            SHOWN
+        };
+        // The new copy needs the port.
+        self.controller.stop_server();
+        let started = std::process::Command::new(&self.updater.program)
+            .arg(window)
+            .spawn();
+        match started {
+            Ok(_) => self.quit(ctx),
+            Err(error) => {
+                if let Err(error) = self.controller.start_server() {
+                    eprintln!("{error}");
+                }
+                self.installing = false;
+                self.newer = None;
+                self.restore(ctx);
+                alert_over(
+                    frame,
+                    &format!(
+                        "The update is installed, but LoFloccus could not be restarted: {error}\n\n\
+                         It will be used the next time LoFloccus starts."
+                    ),
+                );
+            }
+        }
+    }
+
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+        ctx.request_repaint();
     }
 
     fn tray_mode(&self) -> bool {
@@ -238,7 +390,7 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         // Network addresses may have changed meanwhile.
-        self.view = self.controller.view();
+        self.refresh_view();
         ctx.request_repaint();
     }
 
@@ -296,10 +448,15 @@ impl eframe::App for App {
         while let Ok(command) = self.commands.try_recv() {
             match command {
                 Command::Open => self.restore(ctx),
-                Command::Quit => {
-                    self.quitting = true;
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
-                    ctx.request_repaint();
+                Command::Quit => self.quit(ctx),
+                Command::Update => {
+                    // The window may be out of sight, so say that it began.
+                    if self.start_update(ctx)
+                        && let (Some(tray), Some(version)) = (&self.tray, &self.newer)
+                    {
+                        let message = format!("Downloading LoFloccus {version}...");
+                        tray.notify("LoFloccus", &message);
+                    }
                 }
             }
         }
@@ -318,6 +475,9 @@ impl eframe::App for App {
         self.was_minimized = minimized;
 
         self.start_up(ctx, frame);
+        // After start-up, so that the notification about an update is not
+        // covered by the one about running in the background.
+        self.handle_update_events(ctx, frame);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -329,13 +489,24 @@ impl eframe::App for App {
         for action in actions {
             let result = match action {
                 Action::ChangeFolder => self.change_folder(frame),
+                Action::UpdateNow => {
+                    self.start_update(ui.ctx());
+                    Ok(())
+                }
                 other => self.controller.apply(other),
             };
             if let Err(message) = result {
                 alert_over(frame, &message);
             }
+            if let Action::CheckUpdates(_) = action {
+                if self.controller.check_updates() {
+                    self.check_for_updates(ui.ctx());
+                } else {
+                    self.newer = None;
+                }
+            }
         }
-        self.view = self.controller.view();
+        self.refresh_view();
         ui.ctx().request_repaint();
     }
 

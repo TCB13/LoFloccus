@@ -1,6 +1,6 @@
 [package]
 name = "lofloccus"
-version = "1.4.1"
+version = "1.4.2"
 edition = "2024"
 rust-version = "1.95"
 authors = ["TCB13"]
@@ -27,10 +27,14 @@ if-addrs = "0.16.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 rand = "0.10.5"
 rfd = "0.18.0"
+# Update check and install. The TLS library is chosen per system below.
+self_update = { version = "1.4.0", default-features = false, features = ["archive-tar", "archive-zip", "checksums", "compression-tar-gz", "compression-zip-deflate", "github", "ureq"] }
 subtle = "2.6.1"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+# The system's own TLS, so no C crypto library has to be built (Windows ARM64).
+self_update = { version = "1.4.0", default-features = false, features = ["native-tls"] }
 tray-icon = { version = "0.28.0", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -53,6 +57,8 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 [target.'cfg(not(any(target_os = "windows", target_os = "macos")))'.dependencies]
 notify-rust = "4.19.0"
 tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
+# rustls, so that building and running need no OpenSSL.
+self_update = { version = "1.4.0", default-features = false, features = ["rustls"] }
 
 [build-dependencies]
 winresource = "0.1.34"
@@ -60,6 +66,11 @@ winresource = "0.1.34"
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["wgpu"] }
 tempfile = "3"
+# The update tests build release packages.
+flate2 = "1"
+sha2 = "0.11"
+tar = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 codegen-units = 1

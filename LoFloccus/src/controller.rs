@@ -7,7 +7,7 @@ use crate::netinfo;
 use crate::platform::{self, Autostart};
 use crate::server::{Config, Server, StartError};
 use crate::settings::{self, Defaults, Locations, Store};
-use crate::ui::{Action, ViewModel};
+use crate::ui::{Action, Update, ViewModel};
 
 const AUTOSTART_FAILED: &str =
     "Could not update login autostart. Please check permissions and try again.";
@@ -102,6 +102,10 @@ impl Controller {
         self.store.get_bool(settings::HIDE_TO_TRAY)
     }
 
+    pub fn check_updates(&self) -> bool {
+        self.store.get_bool(settings::CHECK_UPDATES)
+    }
+
     pub fn sync_folder(&self) -> String {
         self.store.get(settings::SERVER_PATH)
     }
@@ -136,14 +140,19 @@ impl Controller {
             shared_network,
             portable: store.is_portable(),
             portable_available: store.portable_available(),
+            check_updates: self.check_updates(),
+            // The app fills this in: it does the checking.
+            update: Update::None,
         }
     }
 
     /// Carries out a window action. `ChangeFolder` is not handled here because
-    /// it needs a dialog first: see [`Self::set_sync_folder`].
+    /// it needs a dialog first: see [`Self::set_sync_folder`]. Nor is
+    /// `UpdateNow`, which is the app's to carry out.
     pub fn apply(&mut self, action: Action) -> Result<(), String> {
         match action {
-            Action::ChangeFolder => Ok(()),
+            Action::ChangeFolder | Action::UpdateNow => Ok(()),
+            Action::CheckUpdates(on) => self.save(settings::CHECK_UPDATES, on),
             Action::StartMinimized(on) => self.save(settings::START_MINIMIZED, on),
             Action::HideToTray(on) => self.save(settings::HIDE_TO_TRAY, on),
             Action::StartAtLogin(on) => self.set_start_at_login(on),
@@ -308,6 +317,16 @@ mod tests {
 
         let view = controller(root.path(), &autostart).view();
         assert!(view.start_minimized && view.hide_to_tray && view.portable);
+    }
+
+    #[test]
+    fn update_checks_are_on_until_turned_off() {
+        let root = tempfile::tempdir().unwrap();
+        let autostart = FakeAutostart::default();
+        let mut first = controller(root.path(), &autostart);
+        assert!(first.view().check_updates);
+        first.apply(Action::CheckUpdates(false)).unwrap();
+        assert!(!controller(root.path(), &autostart).view().check_updates);
     }
 
     #[test]

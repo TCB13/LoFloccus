@@ -6,9 +6,9 @@ use egui::{
     Align, CornerRadius, FontData, FontFamily, FontId, Frame, Grid, Label, Layout, Margin, Rect,
     RichText, Sense, Stroke, TextureHandle, Ui, pos2, vec2,
 };
-use elegance::{Button, Card, Checkbox, Theme, Tooltip};
+use elegance::{Button, ButtonSize, Card, Checkbox, Theme, Tooltip};
 
-pub const WINDOW_SIZE: [f32; 2] = [576.0, 639.0];
+pub const WINDOW_SIZE: [f32; 2] = [576.0, 673.0];
 
 /// Space between the window's edge and the content.
 const MARGIN: i8 = 16;
@@ -17,6 +17,8 @@ const SLOGAN: f32 = 15.0;
 /// Gap between the logo and the name beside it.
 const LOGO_GAP: f32 = 12.0;
 const CHANGE_WIDTH: f32 = 84.0;
+/// Height of the row with the update setting and its button.
+const UPDATE_ROW: f32 = 24.0;
 
 const PORTABLE_UNAVAILABLE: &str = "Not available when LoFloccus is installed in Applications";
 
@@ -34,6 +36,17 @@ pub struct ViewModel {
     pub shared_network: bool,
     pub portable: bool,
     pub portable_available: bool,
+    pub check_updates: bool,
+    pub update: Update,
+}
+
+/// What is known about a newer release.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Update {
+    #[default]
+    None,
+    Available,
+    Installing,
 }
 
 /// Something the user did.
@@ -45,6 +58,8 @@ pub enum Action {
     HideToTray(bool),
     SharedNetwork(bool),
     Portable(bool),
+    CheckUpdates(bool),
+    UpdateNow,
 }
 
 /// Inter, under the SIL Open Font Licence (`assets/fonts/Inter-OFL.txt`).
@@ -211,6 +226,39 @@ fn settings(ui: &mut Ui, theme: &Theme, view: &ViewModel, actions: &mut Vec<Acti
     if response.changed() {
         actions.push(Action::Portable(portable));
     }
+
+    updates(ui, view, actions);
+}
+
+/// The update setting, and at the right of it, when there is a newer release,
+/// the button that installs it.
+fn updates(ui: &mut Ui, view: &ViewModel, actions: &mut Vec<Action>) {
+    // As high as the button, so that nothing moves when it appears.
+    let row = vec2(ui.available_width(), UPDATE_ROW);
+    ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_size(row);
+        checkbox(
+            ui,
+            actions,
+            "Check for updates at startup",
+            view.check_updates,
+            Action::CheckUpdates,
+        );
+        let (text, ready) = match view.update {
+            Update::None => return,
+            Update::Available => ("Update Now", true),
+            Update::Installing => ("Updating...", false),
+        };
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button = Button::new(text)
+                .size(ButtonSize::Small)
+                .min_width(CHANGE_WIDTH)
+                .enabled(ready);
+            if ui.add(button).clicked() {
+                actions.push(Action::UpdateNow);
+            }
+        });
+    });
 }
 
 /// What to type into Floccus, with the details to copy.

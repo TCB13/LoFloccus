@@ -129,6 +129,20 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Shows `url` in the default browser.
+pub fn open_url(url: &str) {
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(error) = std::process::Command::new(opener).arg(url).spawn() {
+        eprintln!("Could not open {url}: {error}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
