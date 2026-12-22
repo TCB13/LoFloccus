@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-LoFloccus 1.4.2: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
+LoFloccus 1.4.3: a small desktop app serving one local folder over WebDAV, so the Floccus browser extension can sync bookmarks to it. Single Rust binary (egui window + built-in server). Targets Windows (x64, ARM64), macOS, Linux.
 
 It replaced a Qt/C++ UI + Go WebDAV library (1.2.5). The last commit of that app is `a71e5b5` (`git show a71e5b5:LoFloccus/lofloccus.cpp`). The Rust version starts at commit `cbeee53`.
 
